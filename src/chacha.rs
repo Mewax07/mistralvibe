@@ -1,7 +1,9 @@
+const BLOCK_SIZE: usize = 64;
+
 #[derive(Clone, Debug)]
 pub(crate) struct ChaChaRng<const DOUBLE_ROUNDS: usize> {
     state: [u32; 16],
-    buffer: [u8; 64],
+    buffer: [u8; BLOCK_SIZE],
     index: usize,
 }
 
@@ -21,36 +23,60 @@ impl<const DOUBLE_ROUNDS: usize> ChaChaRng<DOUBLE_ROUNDS> {
 
         Self {
             state,
-            buffer: [0; 64],
-            index: 64,
+            buffer: [0; BLOCK_SIZE],
+            index: BLOCK_SIZE,
         }
     }
 
+    #[inline]
     pub(crate) fn next_u64(&mut self) -> u64 {
-        let mut bytes = [0; 8];
-        self.fill_bytes(&mut bytes);
+        if self.index > BLOCK_SIZE - 8 {
+            self.refill();
+        }
+        let bytes = self.buffer[self.index..self.index + 8].try_into().unwrap();
+        self.index += 8;
         u64::from_le_bytes(bytes)
     }
 
+    #[inline]
     pub(crate) fn fill_bytes(&mut self, dest: &mut [u8]) {
-        for output in dest {
-            if self.index == self.buffer.len() {
+        let mut remaining = dest;
+        while !remaining.is_empty() {
+            if self.index == BLOCK_SIZE {
+                if remaining.len() >= BLOCK_SIZE {
+                    // Génère directement un bloc complet dans la destination.
+                    let block = self.next_block();
+                    remaining[..BLOCK_SIZE].copy_from_slice(&block);
+                    remaining = &mut remaining[BLOCK_SIZE..];
+                    continue;
+                }
                 self.refill();
             }
-            *output = self.buffer[self.index];
-            self.index += 1;
+
+            let count = remaining.len().min(BLOCK_SIZE - self.index);
+            let start = self.index;
+            remaining[..count].copy_from_slice(&self.buffer[start..start + count]);
+            self.index += count;
+            remaining = &mut remaining[count..];
         }
     }
 
-    fn refill(&mut self) {
+    #[inline]
+    fn next_block(&mut self) -> [u8; BLOCK_SIZE] {
         self.state[12] = self.state[12]
             .checked_add(1)
             .expect("le compteur ChaCha a atteint sa limite");
-        self.buffer = self.block();
+        self.block()
+    }
+
+    #[inline]
+    fn refill(&mut self) {
+        self.buffer = self.next_block();
         self.index = 0;
     }
 
-    fn block(&self) -> [u8; 64] {
+    #[inline]
+    fn block(&self) -> [u8; BLOCK_SIZE] {
         let mut working = self.state;
 
         for _ in 0..DOUBLE_ROUNDS {
@@ -65,7 +91,7 @@ impl<const DOUBLE_ROUNDS: usize> ChaChaRng<DOUBLE_ROUNDS> {
             quarter_round(&mut working, 3, 4, 9, 14);
         }
 
-        let mut output = [0; 64];
+        let mut output = [0; BLOCK_SIZE];
         for index in 0..16 {
             let word = working[index].wrapping_add(self.state[index]);
             output[index * 4..index * 4 + 4].copy_from_slice(&word.to_le_bytes());
@@ -74,6 +100,7 @@ impl<const DOUBLE_ROUNDS: usize> ChaChaRng<DOUBLE_ROUNDS> {
     }
 }
 
+#[inline]
 fn quarter_round(state: &mut [u32; 16], a: usize, b: usize, c: usize, d: usize) {
     state[a] = state[a].wrapping_add(state[b]);
     state[d] = (state[d] ^ state[a]).rotate_left(16);
