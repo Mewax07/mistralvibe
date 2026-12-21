@@ -1,0 +1,7 @@
+[package]
+name = "mistralvibe"
+version = "0.1.0"
+edition = "2021"
+description = "Generateurs de nombres aleatoires avec trois niveaux de compromis vitesse-resistance"
+
+[dependencies]
