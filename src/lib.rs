@@ -83,6 +83,7 @@ impl Rng {
     }
 
     /// Génère un nombre aléatoire sur 64 bits.
+    #[inline]
     pub fn next_u64(&mut self) -> u64 {
         match &mut self.inner {
             Inner::Rapid(rng) => rng.next_u64(),
@@ -92,11 +93,13 @@ impl Rng {
     }
 
     /// Génère un nombre aléatoire sur 32 bits.
+    #[inline]
     pub fn next_u32(&mut self) -> u32 {
         (self.next_u64() >> 32) as u32
     }
 
     /// Remplit un tampon avec des octets aléatoires.
+    #[inline]
     pub fn fill_bytes(&mut self, dest: &mut [u8]) {
         match &mut self.inner {
             Inner::Rapid(rng) => rng.fill_bytes(dest),
@@ -105,7 +108,7 @@ impl Rng {
         }
     }
 
-    /// Génère un nombre dans une plage inclusive, sans biais de modulo.
+    /// Génère un nombre dans une plage inclusive, sans biais.
     ///
     /// # Paniques
     ///
@@ -120,6 +123,7 @@ impl Rng {
     /// let dice = rng.gen_range(1..=6);
     /// assert!((1..=6).contains(&dice));
     /// ```
+    #[inline]
     pub fn gen_range(&mut self, range: RangeInclusive<u64>) -> u64 {
         let start = *range.start();
         let end = *range.end();
@@ -131,13 +135,15 @@ impl Rng {
             return self.next_u64();
         }
 
-        // Seules les valeurs dont le compte est multiple de `span` sont gardées.
-        let zone = u64::MAX - (u64::MAX % span);
+        // Réduction de Lemire, sans division modulo dans la boucle.
+        let threshold = span.wrapping_neg() % span;
         loop {
-            let value = self.next_u64();
-            if value < zone {
-                return start + value % span;
+            let product = (self.next_u64() as u128) * (span as u128);
+            let low = product as u64;
+            if low < threshold {
+                continue;
             }
+            return start + (product >> 64) as u64;
         }
     }
 }

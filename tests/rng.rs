@@ -31,11 +31,20 @@ fn fill_bytes_matches_next_u64() {
     for level in LEVELS {
         let mut from_number = Rng::from_seed(level, [9; 32]);
         let mut from_bytes = Rng::from_seed(level, [9; 32]);
-        let expected = from_number.next_u64().to_le_bytes();
-        let mut actual = [0; 8];
+        let mut expected = [0; 256];
+        for index in 0..32 {
+            let bytes = from_number.next_u64().to_le_bytes();
+            expected[index * 8..index * 8 + 8].copy_from_slice(&bytes);
+        }
 
+        let mut actual = [0; 256];
         from_bytes.fill_bytes(&mut actual);
         assert_eq!(actual, expected);
+
+        let next = from_number.next_u64().to_le_bytes();
+        let mut next_bytes = [0; 8];
+        from_bytes.fill_bytes(&mut next_bytes);
+        assert_eq!(next_bytes, next);
     }
 }
 
@@ -47,6 +56,20 @@ fn generated_values_stay_in_range() {
         for _ in 0..1_000 {
             let value = rng.gen_range(1..=6);
             assert!((1..=6).contains(&value));
+        }
+    }
+}
+
+#[test]
+fn range_edges_are_supported() {
+    for level in LEVELS {
+        let mut rng = Rng::from_seed(level, [11; 32]);
+        assert_eq!(rng.gen_range(0..=0), 0);
+        assert_eq!(rng.gen_range(u64::MAX..=u64::MAX), u64::MAX);
+
+        for span in [2, 3, 6, 7, 255, 256, u64::MAX] {
+            let value = rng.gen_range(0..=(span - 1));
+            assert!(value < span);
         }
     }
 }

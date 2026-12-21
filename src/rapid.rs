@@ -20,6 +20,7 @@ impl RapidRng {
         Self { state }
     }
 
+    #[inline]
     pub(crate) fn next_u64(&mut self) -> u64 {
         // xoshiro256++ : sortie rapide, mais état facilement récupérable.
         let result = self.state[0]
@@ -38,6 +39,7 @@ impl RapidRng {
         result
     }
 
+    #[inline]
     pub(crate) fn fill_bytes(&mut self, dest: &mut [u8]) {
         let mut offset = 0;
         while offset + 8 <= dest.len() {
